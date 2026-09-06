@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShodhSetu — Research Paper Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">श</span>
+    <div class="brand-text">
+      <h1>ShodhSetu</h1>
+      <p>A research assistant that always shows its sources</p>
+    </div>
+  </div>
+  <span class="local-badge">● Running locally</span>
+</header>
+
+<div class="layout">
+
+  <!-- LIBRARY SIDEBAR -->
+  <aside class="library">
+    <h2 class="section-label">Library</h2>
+
+    <label class="dropzone" id="dropzone">
+      <input type="file" id="file-input" accept=".pdf" multiple hidden>
+      <span class="dropzone-icon">+</span>
+      <span>Add papers</span>
+      <span class="dropzone-hint">PDF, multiple files supported</span>
+    </label>
+
+    <div id="upload-progress" class="upload-progress"></div>
+
+    <ul id="paper-list" class="paper-list">
+      <!-- populated by JS -->
+    </ul>
+
+    <p id="library-empty" class="empty-hint">No papers yet — add one above to get started.</p>
+  </aside>
+
+  <!-- MAIN Q&A AREA -->
+  <main class="workspace">
+
+    <form id="ask-form" class="ask-bar">
+      <input
+        type="text"
+        id="question-input"
+        placeholder="e.g. What accuracy did the model achieve, and how?"
+        autocomplete="off"
+      >
+      <button type="submit" id="ask-button">Ask</button>
+    </form>
+
+    <p class="scope-hint" id="scope-hint">Searching across all uploaded papers.</p>
+
+    <div id="conversation" class="conversation">
+      <div class="welcome-card">
+        <p class="index-mark">01</p>
+        <h3>Add a paper on the left</h3>
+        <p class="index-mark">02</p>
+        <h3>Ask a specific question</h3>
+        <p class="index-mark">03</p>
+        <h3>Get a cited, detailed answer</h3>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<template id="qa-template">
+  <article class="qa-pair">
+    <div class="question-row">
+      <span class="q-tag">Q</span>
+      <p class="question-text"></p>
+      <span class="type-badge" style="display:none;"></span>
+    </div>
+    <div class="answer-row">
+      <span class="a-tag">A</span>
+      <div class="answer-body">
+        <p class="answer-text"></p>
+        <p class="validation-warning" style="display:none;"></p>
+        <div class="sources"></div>
+      </div>
+    </div>
+  </article>
+</template>
+
+<template id="source-chip-template">
+  <button type="button" class="source-chip">
+    <span class="chip-paper"></span>
+    <span class="chip-page"></span>
+  </button>
+</template>
+
+<script src="{{ url_for('static', filename='main.js') }}"></script>
+</body>
+</html>

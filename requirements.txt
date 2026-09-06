@@ -1,0 +1,12 @@
+chromadb
+pymupdf
+pdfplumber
+sentence-transformers
+transformers
+torch
+pillow
+flask
+requests
+# Note: the cross-encoder reranker (cross-encoder/ms-marco-MiniLM-L-6-v2)
+# is loaded via sentence-transformers above -- no separate package needed.
+# It downloads automatically (~90MB) the first time reranking runs.

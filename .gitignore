@@ -1,0 +1,28 @@
+# ===== Python =====
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# ===== Local data (personal PDFs + vector DB — don't commit these) =====
+data/raw_pdfs/*
+data/chroma_db/*
+!data/raw_pdfs/.gitkeep
+!data/chroma_db/.gitkeep
+
+# ===== Downloaded models (if any get cached locally in-repo) =====
+*.bin
+*.pt
+*.gguf
+
+# ===== OS / editor junk =====
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ===== Env / secrets =====
+.env
+*.log
