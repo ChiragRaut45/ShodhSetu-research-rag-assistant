@@ -10,7 +10,7 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# System dependencies
+# Install system dependencies
 RUN apt-get update && apt-get install -y \
     libgomp1 \
     libgl1 \
@@ -20,11 +20,17 @@ RUN apt-get update && apt-get install -y \
 # Create non-root user
 RUN useradd -m -u 1000 user
 
-# Install CPU-only PyTorch
-RUN pip install --no-cache-dir torch \
-    --index-url https://download.pytorch.org/whl/cpu
+# Upgrade Python installation tools
+RUN python -m pip install --upgrade pip setuptools wheel
 
-# Install remaining dependencies
+# Install CPU-only PyTorch
+RUN pip install --no-cache-dir \
+    --only-binary=:all: \
+    torch==2.7.1+cpu \
+    --index-url https://download.pytorch.org/whl/cpu \
+    --extra-index-url https://pypi.org/simple
+
+# Install remaining Python dependencies
 COPY requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
@@ -32,10 +38,14 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy project files
 COPY --chown=user:user . .
 
-RUN chown -R user:user /app
+# Configure directory permissions
+RUN mkdir -p /home/user/.cache/huggingface \
+    && chown -R user:user /app /home/user
 
+# Switch to non-root user
 USER user
 
+# Application port
 EXPOSE 7860
 
 # Start Flask using Gunicorn
