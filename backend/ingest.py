@@ -1,75 +1,110 @@
+
 """
-End-to-end ingestion pipeline for ONE PDF:
+End-to-end PDF ingestion pipeline.
 
-  PDF -> extract text by page -> chunk -> embed -> store in ChromaDB
-  PDF -> extract tables -> one chunk per data row -> embed -> store in ChromaDB
-  PDF -> extract real publication dates (if any) -> embed -> store in ChromaDB
-  PDF -> extract figures -> caption each -> embed -> store in ChromaDB
+PDF -> Text extraction -> Chunking
+PDF -> Table extraction
+PDF -> Publication metadata extraction
+PDF -> Figure extraction and Gemini captioning
 
-Run this whenever a new paper is uploaded, before it can be queried.
+All chunks -> Embeddings -> Supabase pgvector
 """
 
 import os
 import sys
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(
+    os.path.dirname(os.path.abspath(__file__))
+)
+
 from ingestion.pdf_parser import extract_text_by_page
 from ingestion.chunker import chunk_pages
 from ingestion.table_extractor import extract_table_chunks
 from ingestion.metadata_extractor import extract_metadata_chunks
 from ingestion.figure_extractor import extract_figure_chunks
+
 from embeddings.embedder import embed_texts
-from vectorstore.chroma_client import add_chunks
+
+from vectorstore.supabase_client import (
+    add_chunks,
+    get_document
+)
 
 
-def ingest_pdf(pdf_path: str):
-    paper_name = os.path.basename(pdf_path)
+def ingest_pdf(pdf_path, session_id, document_id):
+
+    # Verify document ownership
+    document = get_document(session_id, document_id)
+
+    paper_name = document["filename"]
+
     print(f"Ingesting: {paper_name}")
 
-    # 1. Extract text page by page (unchanged from before)
+    # 1. Extract text
     pages = extract_text_by_page(pdf_path)
+
     print(f"  Extracted {len(pages)} pages")
 
-    # 2. Split into chunks with metadata (unchanged from before)
+    # 2. Text chunks
     text_chunks = chunk_pages(pages, paper_name)
+
     print(f"  Created {len(text_chunks)} text chunks")
 
-    # 3. Extract tables, one chunk per data row (unchanged from before)
-    table_chunks = extract_table_chunks(pdf_path, paper_name)
-    print(f"  Extracted {len(table_chunks)} table-row chunks")
+    # 3. Table chunks
+    table_chunks = extract_table_chunks(
+        pdf_path,
+        paper_name
+    )
 
-    # 4. Extract any real publication date found in front/back matter (unchanged from before)
-    metadata_chunks = extract_metadata_chunks(pages, paper_name)
-    print(f"  Extracted {len(metadata_chunks)} publication-date chunk(s)")
+    print(f"  Extracted {len(table_chunks)} table chunks")
 
-    # 5. NEW: Extract figures/images and caption each one. This is what
-    # makes the pipeline genuinely multimodal -- a question about "what
-    # does Figure 3 show" now has something concrete to retrieve.
-    # Captioning takes a few seconds per image the first time the model
-    # loads, so this step can noticeably slow down ingestion of
-    # image-heavy papers -- that's expected, not a bug.
-    print(f"  Extracting and captioning figures (this may take a while)...")
-    figure_chunks = extract_figure_chunks(pdf_path, paper_name, pages)
-    print(f"  Extracted {len(figure_chunks)} figure chunk(s)")
+    # 4. Publication metadata
+    metadata_chunks = extract_metadata_chunks(
+        pages,
+        paper_name
+    )
 
-    all_chunks = text_chunks + table_chunks + metadata_chunks + figure_chunks
+    print(f"  Extracted {len(metadata_chunks)} metadata chunks")
+
+    # 5. Figures and Gemini captions
+    print("  Extracting and captioning figures...")
+
+    figure_chunks = extract_figure_chunks(
+        pdf_path,
+        paper_name,
+        pages
+    )
+
+    print(f"  Extracted {len(figure_chunks)} figure chunks")
+
+    # Combine all chunks
+    all_chunks = (
+        text_chunks
+        + table_chunks
+        + metadata_chunks
+        + figure_chunks
+    )
 
     if not all_chunks:
-        print("  No text, tables, metadata, or figures found -- skipping (is this a scanned/image-only PDF?)")
-        return
+        raise ValueError(
+            "No usable content found in the PDF."
+        )
 
-    # 6. Embed all chunks together
-    texts = [c["text"] for c in all_chunks]
+    # 6. Generate embeddings
+    texts = [chunk["text"] for chunk in all_chunks]
+
     embeddings = embed_texts(texts)
+
     print(f"  Generated {len(embeddings)} embeddings")
 
-    # 7. Store in ChromaDB
-    add_chunks(all_chunks, embeddings)
-    print(f"  Stored in vector DB. Done.\n")
+    # 7. Store in Supabase pgvector
+    add_chunks(
+        all_chunks,
+        embeddings,
+        session_id,
+        document_id
+    )
 
+    print("  Stored in Supabase. Done!")
 
-if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print("Usage: python ingest.py <path_to_pdf>")
-    else:
-        ingest_pdf(sys.argv[1])
+    return len(all_chunks)

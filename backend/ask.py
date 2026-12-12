@@ -1,58 +1,107 @@
+
 """
-End-to-end query pipeline:
+End-to-end session-isolated query pipeline.
 
-  question -> classify -> retrieve + rerank -> generate grounded answer
-  -> validate citations
-
-Run this after you've ingested at least one PDF with ingest.py.
+Question -> Classification -> Supabase retrieval
+-> Reranking -> Gemini answer generation
+-> Citation validation
 """
 
 import sys
 import os
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(
+    os.path.dirname(os.path.abspath(__file__))
+)
+
 from retrieval.retriever import retrieve_relevant_chunks
 from retrieval.query_classifier import classify_query
+
 from generation.llm_client import generate_answer
 from generation.validator import validate_answer
 
+from vectorstore.supabase_client import require_active_session
 
-def ask_question_detailed(question: str, paper_names: list[str] = None) -> dict:
-    """
-    Returns a structured result:
-    {
-        "answer": "...",
-        "sources": [{"paper": "paper1.pdf", "page": 4, "excerpt": "..."}, ...],
-        "query_type": "text" | "table" | "comparison",
-        "warning": str or None
-    }
-    """
+
+# ==========================================
+# DETAILED QUESTION ANSWERING
+# ==========================================
+
+def ask_question_detailed(
+    question: str,
+    session_id: str,
+    paper_names: list[str] = None
+) -> dict:
+
+    require_active_session(session_id)
+
+    question = question.strip()
+
+    if not question:
+        raise ValueError("Question cannot be empty.")
+
     query_type = classify_query(question)
-    chunks = retrieve_relevant_chunks(question, paper_names=paper_names)
+
+    # Retrieve current session's relevant chunks
+    chunks = retrieve_relevant_chunks(
+        question=question,
+        session_id=session_id,
+        paper_names=paper_names
+    )
 
     if not chunks:
+
         return {
-            "answer": "No relevant content found. Have you ingested any PDFs yet?",
+            "answer": (
+                "No relevant content found. "
+                "Have you uploaded any PDFs yet?"
+            ),
             "sources": [],
             "query_type": query_type,
             "warning": None
         }
 
-    answer = generate_answer(question, chunks)
-    validation = validate_answer(answer, chunks)
+    require_active_session(session_id)
 
-    # Deduplicate sources (multiple chunks can come from the same page),
-    # keeping a short excerpt so the UI can show "why" a source was cited
+    # Generate grounded answer using Gemini
+    answer = generate_answer(
+        question,
+        chunks
+    )
+
+    # Validate citations
+    validation = validate_answer(
+        answer,
+        chunks
+    )
+
+    # Deduplicate sources
     seen = set()
     sources = []
-    for c in chunks:
-        key = (c["paper"], c["page"])
+
+    for chunk in chunks:
+
+        key = (
+            chunk["paper"],
+            chunk["page"]
+        )
+
         if key not in seen:
+
             seen.add(key)
-            excerpt = c["text"][:280].strip()
-            if len(c["text"]) > 280:
+
+            excerpt = chunk["text"][:280].strip()
+
+            if len(chunk["text"]) > 280:
                 excerpt += "..."
-            sources.append({"paper": c["paper"], "page": c["page"], "excerpt": excerpt})
+
+            sources.append({
+                "paper": chunk["paper"],
+                "page": chunk["page"],
+                "excerpt": excerpt
+            })
+
+    require_active_session(session_id)
 
     return {
         "answer": answer,
@@ -62,20 +111,20 @@ def ask_question_detailed(question: str, paper_names: list[str] = None) -> dict:
     }
 
 
-def ask_question(question: str) -> str:
-    """Simple string-only version, kept for command-line use."""
-    result = ask_question_detailed(question)
+# ==========================================
+# SIMPLE QUESTION ANSWERING
+# ==========================================
+
+def ask_question(
+    question: str,
+    session_id: str,
+    paper_names: list[str] = None
+) -> str:
+
+    result = ask_question_detailed(
+        question=question,
+        session_id=session_id,
+        paper_names=paper_names
+    )
+
     return result["answer"]
-
-
-if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print('Usage: python ask.py "your question here"')
-    else:
-        question = sys.argv[1]
-        print(f"Q: {question}\n")
-        result = ask_question_detailed(question)
-        print(f"[Query type: {result['query_type']}]\n")
-        print(result["answer"])
-        if result["warning"]:
-            print(f"\n⚠ {result['warning']}")
